@@ -126,7 +126,8 @@ def main() -> None:
                 state["seq"] += 1
                 order = {"client_order_id": tag(COMMIT8, state["seq"]), "symbol": sym,
                          "asset_class": "crypto", "side": "buy" if delta > 0 else "sell",
-                         "type": "market", "qty": f"{abs(delta)/prices[sym]:.6f}"}
+                         "type": "market", "time_in_force": "gtc",
+                         "qty": f"{abs(delta)/prices[sym]:.6f}"}
                 save_state(state)
                 resp = http(API + "/v1/orders", order, auth=True)
                 log(f"order {order['client_order_id']} {order['side']} {sym} notional={delta:.0f} resp={str(resp)[:160]}")
