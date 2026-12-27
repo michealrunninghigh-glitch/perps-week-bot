@@ -41,6 +41,22 @@ def closes(coin: str) -> list[float]:
         return []
     return [float(c["c"]) for c in d]
 
+def parse_positions(pos_doc) -> dict:
+    # API shape is {"as_of": ..., "items": [...]}; tolerate the older
+    # {"positions": [...]} wrapper and a bare list too.
+    if isinstance(pos_doc, dict):
+        items = pos_doc.get("items", pos_doc.get("positions", []))
+    else:
+        items = pos_doc
+    positions = {}
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict):
+            continue
+        q = float(it.get("qty") or it.get("quantity") or 0)
+        if q:
+            positions[str(it.get("symbol"))] = q
+    return positions
+
 def load_state() -> dict:
     try:
         return json.loads(STATE.read_text())
@@ -65,13 +81,7 @@ def main() -> None:
             day_ret = equity / state["day_start_equity"] - 1 if state["day_start_equity"] else 0
             dd = equity / state["peak_equity"] - 1 if state["peak_equity"] else 0
             action = day_action(day_ret, dd)
-            pos_doc = http(API + "/v1/positions", auth=True) or {}
-            items = pos_doc.get("positions", pos_doc) if isinstance(pos_doc, dict) else pos_doc
-            positions = {}
-            for it in items or []:
-                q = float(it.get("qty") or it.get("quantity") or 0)
-                if q:
-                    positions[str(it.get("symbol"))] = q
+            positions = parse_positions(http(API + "/v1/positions", auth=True) or {})
             scores, prices = {}, {}
             for sym in SYMBOLS:
                 coin = sym.split("-")[0]
