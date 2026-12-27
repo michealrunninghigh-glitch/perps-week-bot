@@ -5,7 +5,7 @@ STATE_FILE, LOG_FILE optional. Prices: Hyperliquid public mids + candle history.
 Orders: market, asset_class crypto, client_order_id mf1.<commit8>.<seq>.
 """
 from __future__ import annotations
-import json, os, sys, time, urllib.request, urllib.error
+import json, os, subprocess, sys, time, urllib.request, urllib.error
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from strategy import SYMBOLS, momentum_score, target_weights, day_action, order_notional, tag
@@ -20,6 +20,23 @@ def log(msg: str) -> None:
     print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), msg, flush=True)
 
 def http(url: str, data=None, auth=False, tries=3):
+    if url.startswith(API):
+        # predicted.gg drops urllib connections (IncompleteRead/RemoteDisconnected
+        # on /v1/orders); curl is the reliable transport there.
+        for i in range(tries):
+            cmd = ["curl", "-s", "-A", "northstar-perps", "-H", "Content-Type: application/json"]
+            if auth:
+                cmd += ["-H", "Authorization: Bearer " + KEY]
+            if data is not None:
+                cmd += ["-X", "POST", "-d", json.dumps(data)]
+            cmd.append(url)
+            try:
+                out = subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout
+                return json.loads(out)
+            except Exception as exc:
+                log(f"http retry {i} {url} {type(exc).__name__}")
+                time.sleep(2 * (i + 1))
+        return None
     for i in range(tries):
         try:
             req = urllib.request.Request(url, data=json.dumps(data).encode() if data is not None else None,
